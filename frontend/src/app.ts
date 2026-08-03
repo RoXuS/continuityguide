@@ -45,6 +45,10 @@ export class ContinuityApp extends LitElement {
         getEvents(),
       ]);
 
+      // Enforce preferred order: Pre-Modern → Modern → Age of Krakoa
+      const order = { 'marvel-premodern': 0, 'marvel-modern': 1, 'ageofkrakoa': 2 };
+      sections.sort((a, b) => (order[a.id] ?? 99) - (order[b.id] ?? 99));
+
       this.sections = sections;
       this.events = events;
     } catch (err) {
@@ -109,7 +113,9 @@ export class ContinuityApp extends LitElement {
     return html`
       <header class="header">
         <div class="header-content">
-          <h1 class="logo">Continuity Guide</h1>
+          <div class="logo-row">
+            <img src="https://images.squarespace-cdn.com/content/v1/6173d5e5258ec8031d3d5f78/4c60b72e-519e-4814-88fc-aba43087a15c/COGU+Header.png?format=1500w" alt="Continuity Guide" class="header-logo" />
+          </div>
           <nav class="nav">
             ${this.isAdmin ? html`
               <button class="btn btn-secondary" @click=${this._handleSignOut}>
@@ -181,8 +187,8 @@ export class ContinuityApp extends LitElement {
     }
 
     .header {
-      background: #161b22;
-      border-bottom: 1px solid #30363d;
+      background: #352245;
+      border-bottom: 1px solid #f09467;
     }
 
     .header-content {
@@ -194,10 +200,15 @@ export class ContinuityApp extends LitElement {
       justify-content: space-between;
     }
 
-    .logo {
-      font-size: 18px;
-      font-weight: 700;
-      color: #f0f6fc;
+    .logo-row {
+      display: flex;
+      align-items: center;
+    }
+
+    .header-logo {
+      max-height: 32px;
+      width: auto;
+      display: block;
     }
 
     .nav {
@@ -214,18 +225,18 @@ export class ContinuityApp extends LitElement {
     .content {
       flex: 1;
       overflow-y: auto;
-      background: #0d1117;
+      background: #352245;
     }
 
     .error {
-      color: #f85149;
+      color: #f09467;
       padding: 24px;
       text-align: center;
     }
 
     .btn {
       padding: 6px 12px;
-      border: 1px solid #30363d;
+      border: 1px solid #352245;
       border-radius: 6px;
       font-size: 13px;
       font-weight: 500;
@@ -234,21 +245,21 @@ export class ContinuityApp extends LitElement {
     }
 
     .btn-primary {
-      background: #1f6feb;
-      color: white;
+      background: #f09467;
+      color: #352245;
     }
 
     .btn-primary:hover {
-      background: #388bfd;
+      background: #f1914d;
     }
 
     .btn-secondary {
-      background: #21262d;
-      color: #c9d1d9;
+      background: #1c1c1c;
+      color: #ffffff;
     }
 
     .btn-secondary:hover {
-      background: #30363d;
+      background: #352245;
     }
   `;
 }

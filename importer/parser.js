@@ -105,7 +105,11 @@ function extractTimelineBlocks(page) {
       const collectorMatch = combinedText.match(/Collectors?:\s*([^\n]*?(?=\n\d|$))/);
       const collectorNotes = collectorMatch ? collectorMatch[1].trim() : null;
 
-      blocks.push({ dateRange, arcNames, comics, collectorNotes });
+      // Extract cover image from <img> tag inside this block
+      const imgEl = el.querySelector('img');
+      const coverImage = imgEl ? (imgEl.getAttribute('data-src') || imgEl.getAttribute('src') || null) : null;
+
+      blocks.push({ dateRange, arcNames, comics, collectorNotes, coverImage });
     }
 
     return { timelineBlocks: blocks };
@@ -316,6 +320,7 @@ async function parseEventPage(page) {
       arcName: block.arcNames.length > 0 ? normalizeArcName(block.arcNames[0]) : null,
       multipleArcs: block.arcNames.length > 1 ? block.arcNames.map(normalizeArcName) : null,
       comics: block.comics.map(({ title, deepLink }) => ({ title, deepLink })),
+      coverImage: block.coverImage,
       collectorNotes: block.collectorNotes,
     };
 

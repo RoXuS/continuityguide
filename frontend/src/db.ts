@@ -39,6 +39,7 @@ export interface TimelineEntry {
   arcName: string | null;
   multipleArcs: string[] | null;
   comics: ComicEntry[];
+  coverImage: string | null;
   collectorNotes: string | null;
 }
 
@@ -106,9 +107,17 @@ export async function getEvents(sectionSlug: string | null = null): Promise<Even
   const snapshot = await getDocs(q);
   const events = snapshot.docs.map(snapshotToDocument<EventData>);
 
-  // Sort client-side to avoid needing a composite index
+  // Enforce preferred section order: Pre-Modern → Modern → Age of Krakoa
+  const sectionOrder: Record<string, number> = { 'Marvel Pre-Modern': 0, 'Marvel Modern': 1 };
+  // Map from slug to display name for sorting
+  const slugToDisplay: Record<string, string> = {
+    'marvel-premodern': 'Marvel Pre-Modern',
+    'marvel-modern': 'Marvel Modern',
+  };
   events.sort((a, b) => {
-    const section = a.section.localeCompare(b.section);
+    const aKey = slugToDisplay[a.section ?? ''] ?? a.section ?? '';
+    const bKey = slugToDisplay[b.section ?? ''] ?? b.section ?? '';
+    const section = sectionOrder[aKey] - sectionOrder[bKey];
     if (section !== 0) return section;
     return a.dateRange.localeCompare(b.dateRange);
   });

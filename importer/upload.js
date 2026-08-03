@@ -45,6 +45,7 @@ async function uploadToFirestore(database) {
           timeline: event.timeline || [],
           readingLists: event.readingLists || [],
           reviews: event.reviews || [],
+          coverImage: event.coverImage || null,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });

@@ -51,6 +51,12 @@ export class ContinuityEventView extends LitElement {
   private _renderTimelineEntry(entry: TimelineEntry, _index: number) {
     return html`
       <div class="timeline-entry">
+        ${entry.coverImage ? html`
+          <div class="entry-cover">
+            <img src="${entry.coverImage}" alt="" loading="lazy" />
+          </div>
+        ` : ''}
+
         ${entry.dateRange ? html`
           <div class="entry-date">${entry.dateRange}</div>
         ` : ''}
@@ -102,41 +108,41 @@ export class ContinuityEventView extends LitElement {
       align-items: center;
       justify-content: center;
       height: 100%;
-      color: #8b949e;
+      color: #9988aa;
     }
 
     .event-header {
       margin-bottom: 24px;
       padding-bottom: 16px;
-      border-bottom: 1px solid #30363d;
+      border-bottom: 1px solid #1c1c1c;
     }
 
     .event-title {
       font-size: 28px;
       font-weight: 700;
-      color: #f0f6fc;
+      color: #ffffff;
       margin-bottom: 8px;
     }
 
     .event-date {
       font-size: 14px;
-      color: #8b949e;
+      color: #9988aa;
     }
 
     .event-description {
       font-size: 15px;
       line-height: 1.6;
-      color: #c9d1d9;
+      color: #ffffff;
       margin-bottom: 32px;
       padding: 16px;
-      background: #161b22;
+      background: #1c1c1c;
       border-radius: 6px;
     }
 
     .timeline-heading {
       font-size: 18px;
       font-weight: 600;
-      color: #f0f6fc;
+      color: #ffffff;
       margin-bottom: 16px;
     }
 
@@ -148,22 +154,33 @@ export class ContinuityEventView extends LitElement {
 
     .timeline-entry {
       padding: 16px;
-      background: #161b22;
+      background: #1c1c1c;
       border-radius: 6px;
-      border: 1px solid #30363d;
+      border: 1px solid #352245;
+    }
+
+    .entry-cover {
+      margin-bottom: 12px;
+    }
+
+    .entry-cover img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+      display: block;
     }
 
     .entry-date {
       font-size: 12px;
       font-weight: 600;
-      color: #58a6ff;
+      color: #f09467;
       margin-bottom: 4px;
     }
 
     .entry-arc {
       font-size: 16px;
       font-weight: 500;
-      color: #f0f6fc;
+      color: #ffffff;
       margin-bottom: 8px;
     }
 
@@ -176,8 +193,8 @@ export class ContinuityEventView extends LitElement {
 
     .arc-tag {
       font-size: 13px;
-      color: #58a6ff;
-      background: #1f6feb20;
+      color: #f09467;
+      background: #f0946720;
       padding: 2px 8px;
       border-radius: 4px;
     }
@@ -190,7 +207,7 @@ export class ContinuityEventView extends LitElement {
 
     .comic-item {
       font-size: 14px;
-      color: #c9d1d9;
+      color: #ffffff;
       padding: 4px 0;
       padding-left: 12px;
       position: relative;
@@ -200,31 +217,31 @@ export class ContinuityEventView extends LitElement {
       content: '•';
       position: absolute;
       left: 0;
-      color: #30363d;
+      color: #352245;
     }
 
     .comic-link {
-      color: #58a6ff;
+      color: #f09467;
       text-decoration: none;
       cursor: pointer;
     }
 
     .comic-link:hover {
-      color: #79c0ff;
+      color: #f1914d;
       text-decoration: underline;
     }
 
     .collector-notes {
       font-size: 12px;
-      color: #8b949e;
+      color: #9988aa;
       font-style: italic;
       margin-top: 8px;
       padding-top: 8px;
-      border-top: 1px solid #21262d;
+      border-top: 1px solid #352245;
     }
 
     .no-timeline {
-      color: #8b949e;
+      color: #9988aa;
       font-style: italic;
       text-align: center;
       padding: 40px;

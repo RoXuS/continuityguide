@@ -47,7 +47,7 @@ export class ContinuitySidebar extends LitElement {
     return html`
       <aside class="sidebar">
         <div class="sidebar-header">
-          <h2>Marvel Reading Orders</h2>
+          <img src="https://images.squarespace-cdn.com/content/v1/6173d5e5258ec8031d3d5f78/4c60b72e-519e-4814-88fc-aba43087a15c/COGU+Header.png?format=1500w" alt="Continuity Guide" class="sidebar-logo" />
         </div>
 
         ${this.sections.map(section => {
@@ -94,8 +94,8 @@ export class ContinuitySidebar extends LitElement {
     .sidebar {
       width: 280px;
       height: 100%;
-      background: #161b22;
-      border-right: 1px solid #30363d;
+      background: #111111;
+      border-right: 1px solid #352245;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -103,17 +103,17 @@ export class ContinuitySidebar extends LitElement {
 
     .sidebar-header {
       padding: 16px;
-      border-bottom: 1px solid #30363d;
+      border-bottom: 1px solid #352245;
     }
 
-    .sidebar-header h2 {
-      font-size: 14px;
-      font-weight: 600;
-      color: #f0f6fc;
+    .sidebar-logo {
+      max-width: 160px;
+      height: auto;
+      display: block;
     }
 
     .section {
-      border-bottom: 1px solid #21262d;
+      border-bottom: 1px solid #352245;
     }
 
     .section-header {
@@ -127,23 +127,23 @@ export class ContinuitySidebar extends LitElement {
     }
 
     .section-header:hover {
-      background: #21262d;
+      background: #1c1c1c;
     }
 
     .section-header.active {
-      background: #1f6feb20;
+      background: #f0946720;
     }
 
     .section-name {
       font-size: 13px;
       font-weight: 500;
-      color: #c9d1d9;
+      color: #ffffff;
     }
 
     .event-count {
       font-size: 11px;
-      color: #8b949e;
-      background: #30363d;
+      color: #9988aa;
+      background: #352245;
       padding: 2px 6px;
       border-radius: 10px;
     }
@@ -155,21 +155,21 @@ export class ContinuitySidebar extends LitElement {
     .event-item {
       padding: 8px 16px 8px 24px;
       font-size: 13px;
-      color: #8b949e;
+      color: #ffffff;
       cursor: pointer;
       transition: all 0.15s;
       border-left: 2px solid transparent;
     }
 
     .event-item:hover {
-      background: #161b22;
-      color: #c9d1d9;
+      background: #1c1c1c;
+      color: #f09467;
     }
 
     .event-item.selected {
-      background: #1f6feb15;
-      color: #58a6ff;
-      border-left-color: #58a6ff;
+      background: #f0946715;
+      color: #f09467;
+      border-left-color: #f09467;
     }
   `;
 }
