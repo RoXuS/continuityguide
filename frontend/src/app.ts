@@ -6,10 +6,14 @@ import {type User} from 'firebase/auth';
 import './components/event-view.js';
 import './components/admin-panel.js';
 import {onAuthChange, signInWithGoogle, signOutUser} from './firebase.js';
-import {getSections, getEvents} from './db.js';
+import {getSections, getEvents, getEvent} from './db.js';
+import page from 'page';
 
 /**
  * Main application — flat layout like continuityguide.net
+ * Uses page.js for routing:
+ *   /  → home
+ *   /event/:id → event detail
  */
 export class ContinuityApp extends LitElement {
   @state() sections: Section[] = [];
@@ -22,11 +26,74 @@ export class ContinuityApp extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+
     onAuthChange((user) => {
       this.user = user;
       this.isAdmin = !!user;
     });
-    void this._loadData();
+
+    // page.js routes
+    page('/', () => {
+      this.selectedEvent = null;
+      page.replaceState(null, '/');
+      window.scrollTo({ top: 0 });
+    });
+
+    page('/event/:id', (ctx) => {
+      const eventId = ctx.params.id;
+      void this._navigateToEvent(eventId);
+    });
+
+    // Handle browser back/forward
+    window.addEventListener('popstate', () => {
+      this._restoreFromUrl();
+    });
+
+    // Load data + restore route on initial load
+    void this._loadData().then(() => {
+      this._restoreFromUrl();
+    });
+
+    // Start page.js routing
+    page.start();
+  }
+
+  private async _restoreFromUrl(): Promise<void> {
+    const pathname = window.location.pathname;
+
+    if (pathname.startsWith('/event/')) {
+      const eventId = pathname.split('/event/')[1];
+      if (this.events.length > 0) {
+        const found = this.events.find(e => e.id === eventId);
+        if (found) {
+          this.selectedEvent = found;
+          return;
+        }
+      }
+      // Event not in local cache — fetch from Firestore
+      const event = await getEvent(eventId);
+      if (event) {
+        this.selectedEvent = event;
+      }
+    } else {
+      this.selectedEvent = null;
+    }
+  }
+
+  private async _navigateToEvent(eventId: string): Promise<void> {
+    if (this.events.length > 0) {
+      const found = this.events.find(e => e.id === eventId);
+      if (found) {
+        this.selectedEvent = found;
+        window.scrollTo({ top: 0 });
+        return;
+      }
+    }
+    const event = await getEvent(eventId);
+    if (event) {
+      this.selectedEvent = event;
+      window.scrollTo({ top: 0 });
+    }
   }
 
   private async _loadData(): Promise<void> {
@@ -40,7 +107,7 @@ export class ContinuityApp extends LitElement {
       ]);
 
       // Enforce preferred order: Pre-Modern → Modern → Age of Krakoa
-      const order = { 'marvel-premodern': 0, 'marvel-modern': 1, 'ageofkrakoa': 2 };
+      const order: Record<string, number> = { 'marvel-premodern': 0, 'marvel-modern': 1, 'ageofkrakoa': 2 };
       sections.sort((a, b) => (order[a.id] ?? 99) - (order[b.id] ?? 99));
 
       this.sections = sections;
@@ -73,11 +140,14 @@ export class ContinuityApp extends LitElement {
 
   private _handleEventSelect(event: EventType): void {
     this.selectedEvent = event;
+    page(`/event/${event.id}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   private _goBack(): void {
     this.selectedEvent = null;
+    page('/');
+    window.scrollTo({ top: 0 });
   }
 
   private _handleEventUpdated(): void {
@@ -86,6 +156,7 @@ export class ContinuityApp extends LitElement {
 
   private _handleEventDeleted(): void {
     this.selectedEvent = null;
+    page('/');
     void this._loadData();
   }
 

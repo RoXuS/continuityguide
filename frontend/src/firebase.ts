@@ -7,7 +7,6 @@ import {
   signOut,
   onAuthStateChanged,
   User,
-  connectAuthEmulator,
 } from 'firebase/auth';
 import { getFirestore, Firestore, connectFirestoreEmulator } from 'firebase/firestore';
 
