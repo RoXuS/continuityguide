@@ -1,0 +1,34 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "disabled": false,
+    "sign_in": {
+      "google": {
+        "enabled": true
+      }
+    }
+  },
+  "emulators": {
+    "firestore": {
+      "host": "localhost",
+      "port": 8080
+    },
+    "auth": {
+      "host": "localhost",
+      "port": 9099
+    },
+    "hub": {
+      "host": "localhost",
+      "port": 4000
+    },
+    "ui": {
+      "enabled": true,
+      "host": "localhost",
+      "port": 4001
+    },
+    "singleProjectMode": true
+  }
+}

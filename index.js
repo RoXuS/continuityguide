@@ -2,7 +2,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const { SECTIONS, OUTPUT_FILE } = require('./config');
 const { initBrowser, scrapeEvent, scrapeStandalone, closeBrowser } = require('./scraper');
-const { parseEventPage } = require('./parser');
+const { parseEventPage, parseAgeOfKrakoaPage } = require('./parser');
 
 /**
  * Main orchestrator:
@@ -33,7 +33,7 @@ async function main() {
       if (section.isStandalone) {
         // Age of Krakoa: single long page — scroll to load all lazy content
         console.log(`  Scraping standalone page ${section.url}...`);
-        const data = await scrapeStandalone(section.url, parseEventPage);
+        const data = await scrapeStandalone(section.url, parseAgeOfKrakoaPage);
         database.sections[section.slug] = {
           name: section.name,
           url: section.url,

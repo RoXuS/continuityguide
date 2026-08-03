@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Sections root ──
+    match /sections_root/{sectionSlug} {
+
+      // ── Events ──
+      match /events/{eventId} {
+        allow read: if true;
+        allow write: if request.auth != null;
+
+        // ── Entries ──
+        match /entries/{entryId} {
+          allow read: if true;
+          allow write: if request.auth != null;
+
+          // ── Comics ──
+          match /comics/{comicId} {
+            allow read: if true;
+            allow write: if request.auth != null;
+          }
+        }
+
+        // ── Reading progress (userId is a document, not a collection) ──
+        match /users/{userId} {
+          allow read: if request.auth != null && request.auth.uid == userId;
+          allow write: if request.auth != null && request.auth.uid == userId;
+        }
+      }
+
+      // ── Section document ──
+      match /{document=**} {
+        allow read: if true;
+        allow write: if request.auth != null;
+      }
+    }
+  }
+}

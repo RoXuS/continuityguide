@@ -1,0 +1,16 @@
+{
+  "name": "continuity-importer",
+  "version": "1.0.0",
+  "description": "Scraper + Firestore import for Continuity Guide",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "emulator": "FIRESTORE_EMULATOR_HOST=localhost:8080 node index.js",
+    "dev": "FIRESTORE_EMULATOR_HOST=localhost:8080 node index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "jsdom": "^29.1.1",
+    "puppeteer": "^25.4.0"
+  }
+}
