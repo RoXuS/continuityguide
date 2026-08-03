@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(www.continuityguide.net)",
+      "send_message"
+    ]
+  },
+  "$version": 4
+}
