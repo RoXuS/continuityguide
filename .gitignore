@@ -1,4 +1,29 @@
+# Dependencies
 node_modules/
-continuity-database.json
-*.log
+frontend/node_modules/
+importer/node_modules/
+
+# Build output
+frontend/dist/
+
+# Environment files
+frontend/.env.local
+frontend/.env.dev
+importer/emulator-key.pem
+
+# Firebase
+firebase-debug.log
+firestore.indexes.json
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Backup files
+continuity-database.json.bak

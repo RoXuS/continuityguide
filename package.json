@@ -1,15 +1,19 @@
 {
   "name": "continuity",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Continuity Guide scraper + Firestore import + web frontend",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "import": "cd importer && node index.js",
+    "emulator:start": "firebase emulators:start --project continuity-guide",
+    "emulator:import": "cd importer && FIRESTORE_EMULATOR_HOST=localhost:8080 node index.js",
+    "dev": "cd frontend && npm run dev"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "firebase-tools": "^15.25.1",
     "jsdom": "^29.1.1",
     "puppeteer": "^25.4.0"
   }
