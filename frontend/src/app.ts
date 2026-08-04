@@ -365,6 +365,7 @@ export class ContinuityApp extends LitElement {
 
     return html`
       <main class="home-content">
+        ${this._renderWelcome()}
         ${this.sections.map(section => {
           const sectionEvents = this.events.filter(e => e.section === section.id);
           if (sectionEvents.length === 0) return html``;
@@ -392,6 +393,61 @@ export class ContinuityApp extends LitElement {
           `;
         })}
       </main>
+    `;
+  }
+
+  private _renderWelcome() {
+    return html`
+      <section class="welcome-section">
+        <div class="welcome-hero">
+          <img
+            class="welcome-hero-img"
+            src="https://images.squarespace-cdn.com/content/v1/6173d5e5258ec8031d3d5f78/4ef5d16c-6790-418e-8ec1-e42c6020c373/E63A92B5-FF27-4088-85E3-646A1F8DDB91.png"
+            alt="Continuity Guide Banner"
+          />
+        </div>
+        <div class="welcome-text">
+          <h1 class="welcome-title">Welcome to the Continuity Guide (COGU)</h1>
+          <p class="welcome-subtitle">Your guide through the DC and Marvel Comics!</p>
+          <p class="welcome-body">
+            COGU gives you the big (and small) DC and Marvel story, providing the best starting points
+            with direct links to the great reading apps DC Infinite &amp; Marvel Unlimited.
+          </p>
+          <p class="welcome-body">
+            This has been an ongoing passion project since early 2020, and until recently the focus was
+            solely on Marvel Comics — in the autumn of last year I started the Discord server (which has
+            grown to be fantastic) and now the community has introduced the DC guide! <em>— Tommy</em>
+          </p>
+          <h2 class="welcome-heading">This is what COGU includes:</h2>
+          <ol class="welcome-list">
+            <li>All essential issues for the big events.</li>
+            <li>All essential issues for the main characters (story, development etc.)</li>
+            <li>All the arcs that are generally considered the best/greats.</li>
+            <li>All the issues needed to complete started threads and all issues needed for connectivity.</li>
+          </ol>
+          <h2 class="welcome-heading">COGU is constructed with these priorities in mind:</h2>
+          <ol class="welcome-list">
+            <li>Continuity, which means the order of the stories make narrative sense.</li>
+            <li>Following release dates as close as possible as long as it's not breaking continuity.</li>
+            <li>Events with Tie-Ins are best read when dividing titles to single issues as little as possible.</li>
+            <li>Origin stories and flashback issues are mainly included at release dates.</li>
+          </ol>
+          <p class="welcome-body">
+            The Marvel guide is divided into two eras — the Modern which starts in 1998 and the
+            Pre-Modern which starts in 1961. The modern era is my recommended starting point. It's easy
+            to get into and you don't have to have read anything before, I promise — just go with it :)
+            If you still want to go 1961 and read the full thing, you got that option as well. You can
+            always alternate between the two!
+          </p>
+          <p class="welcome-body">
+            And here's the first standalone guide on COGU! This guide takes you through the entire
+            Age of Krakoa, where Hickman leads an amazing team of writers and artists, pushing mutant
+            society to the next level. It's a great era in X-Men history, and we highly recommend
+            checking it out — whether you want to dive in directly with this guide or take the longer
+            journey through the COGU main guides.
+          </p>
+        </div>
+      </section>
     `;
   }
 
@@ -558,6 +614,68 @@ export class ContinuityApp extends LitElement {
     /* ── Home layout ── */
     .home-content {
       width: 100%;
+    }
+
+    /* ── Welcome section ── */
+    .welcome-section {
+      margin-bottom: 48px;
+    }
+
+    .welcome-hero {
+      margin-bottom: 32px;
+    }
+
+    .welcome-hero-img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+
+    .welcome-text {
+      max-width: 800px;
+    }
+
+    .welcome-title {
+      font-size: 28px;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 8px;
+      line-height: 1.3;
+    }
+
+    .welcome-subtitle {
+      font-size: 18px;
+      color: #f09467;
+      margin: 0 0 20px;
+      font-weight: 500;
+    }
+
+    .welcome-body {
+      font-size: 15px;
+      color: #c9d1d9;
+      line-height: 1.7;
+      margin: 0 0 16px;
+    }
+
+    .welcome-heading {
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+      margin: 28px 0 12px;
+    }
+
+    .welcome-list {
+      margin: 0 0 20px;
+      padding-left: 24px;
+      font-size: 15px;
+      color: #c9d1d9;
+      line-height: 1.7;
+    }
+
+    .welcome-list li {
+      margin-bottom: 6px;
     }
 
     .section-block {
