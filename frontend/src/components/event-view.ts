@@ -22,7 +22,7 @@ export class ContinuityEventView extends LitElement {
     });
   }
 
-  protected updated(changed: Map<string, unknown>): void {
+  protected override updated(changed: Map<string, unknown>): void {
     super.updated(changed);
     if (changed.has('event') && this.event) {
       void this._loadData();
@@ -39,14 +39,21 @@ export class ContinuityEventView extends LitElement {
       }
 
       // Load entries
-      const entries = await getEntries(sectionSlug, this.event.id);
+      const eventId = this.event.id;
+      let entries = await getEntries(sectionSlug, eventId);
+
+      // Sort entries by entryIndex (preserves the order from the JSON source)
+      entries.sort((a, b) => (a.entryIndex ?? Infinity) - (b.entryIndex ?? Infinity));
       this.timeline = entries;
 
-      // Load comics for each entry
-      for (const entry of entries) {
-        const comics = await getComics(sectionSlug, this.event.id, entry.id);
-        (entry as any).comics = comics;
-      }
+      // Load comics for each entry in parallel
+      const entriesWithComics: (TimelineEntry & { comics: ComicWithId[] })[] = await Promise.all(
+        entries.map(async entry => {
+          const comics = await getComics(sectionSlug, eventId, entry.id);
+          return { ...entry, comics } as TimelineEntry & { comics: ComicWithId[] };
+        })
+      );
+      this.timeline = entriesWithComics;
 
       // Load reading progress
       if (this.user) {
@@ -99,6 +106,43 @@ export class ContinuityEventView extends LitElement {
     );
   }
 
+  private _lastCheckedEntry(): { entryIndex: number; comicIndex: number } | null {
+    const comicIds = Object.keys(this.readingProgress).filter(id => this.readingProgress[id]);
+    if (comicIds.length === 0) return null;
+
+    for (const entry of this.timeline) {
+      const comics = (entry as unknown as { comics?: ComicWithId[] }).comics;
+      if (!comics) continue;
+      for (let i = 0; i < comics.length; i++) {
+        if (comicIds.includes(comics[i].id)) {
+          return { entryIndex: this.timeline.indexOf(entry), comicIndex: i };
+        }
+      }
+    }
+    return null;
+  }
+
+  private _scrollToTop(): void {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  private _scrollToLastChecked(): void {
+    const last = this._lastCheckedEntry();
+    if (!last) return;
+
+    const entries = this.shadowRoot!.querySelectorAll('.timeline-entry');
+    if (entries[last.entryIndex]) {
+      (entries[last.entryIndex] as HTMLElement).scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }
+
+  private _hasReadAny(): boolean {
+    return Object.values(this.readingProgress).some(Boolean);
+  }
+
   override render() {
     if (!this.event) {
       return html`
@@ -144,12 +188,19 @@ export class ContinuityEventView extends LitElement {
         ${this.timeline?.length > 0 ? html`
           <div class="timeline">
             <h2 class="timeline-heading">Reading Order</h2>
-            ${this.timeline.map((entry, i) => this._renderTimelineEntry(entry))}
+            ${this.timeline.map((entry) => this._renderTimelineEntry(entry))}
           </div>
         ` : html`
           <p class="no-timeline">No timeline data available for this event.</p>
         `}
       </div>
+
+      ${this._hasReadAny() ? html`
+        <nav class="nav-bar">
+          <button class="nav-btn" @click=${this._scrollToTop} title="Go to top">↑ Top</button>
+          <button class="nav-btn" @click=${this._scrollToLastChecked} title="Go to last read comic">↓ Last read</button>
+        </nav>
+      ` : ''}
     `;
   }
 
@@ -180,7 +231,7 @@ export class ContinuityEventView extends LitElement {
 
         ${entry.comics?.length > 0 ? html`
           <ul class="comic-list">
-            ${entry.comics.map((comic: ComicWithId) => {
+            ${(entry.comics as unknown as ComicWithId[]).map((comic) => {
               const comicId = comic.id;
               const read = this._isRead(comicId);
               const disabled = !this.user;
@@ -458,6 +509,35 @@ export class ContinuityEventView extends LitElement {
       text-align: center;
       color: #9988aa;
       padding: 40px;
+    }
+
+    /* ── Nav bar ── */
+    .nav-bar {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 50;
+    }
+
+    .nav-btn {
+      background: #1c1c1c;
+      color: #f09467;
+      border: 1px solid #f09467;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .nav-btn:hover {
+      background: #f09467;
+      color: #1c1c1c;
     }
   `;
 }

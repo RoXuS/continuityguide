@@ -21,24 +21,32 @@ function extractTimelineBlocks(page) {
       // Get text from the inner sqs-block-content div
       const inner = el.querySelector('div.sqs-block-content');
       const text = inner ? inner.textContent.trim() : el.textContent.trim();
+
+      // Also extract text from .image-subtitle (Sentry crossover links, etc.)
+      const subtitleEl = el.querySelector('.image-subtitle, .image-subtitle.sqs-dynamic-text');
+      const subtitleText = subtitleEl ? subtitleEl.textContent.trim() : '';
+      const combinedText = text + ' ' + subtitleText;
+
       if (!text || text.length < 10) continue;
 
       // Extract date range: "15 Feb 2006" or "1 Mar 2006 - 19 Jul 2006"
-      const dateMatch = text.match(
+      const dateMatch = combinedText.match(
         /(\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s*(?:\d{4})?(?:\s*[-–—]\s*\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s*(?:\d{4})?)?)/
       );
       const dateRange = dateMatch ? dateMatch[1].trim() : '';
 
       // Extract arc names — text between curly/smart quotes (Unicode: \u201C and \u201D)
       // Also handle regular double quotes
-      const arcMatches = text.matchAll(/[\u201C\u201D"'](.+?)[\u201C\u201D"']/g);
+      const arcMatches = combinedText.matchAll(/[\u201C\u201D"'](.+?)[\u201C\u201D"']/g);
       const arcNames = [];
       for (const m of arcMatches) {
         const name = m[1].trim();
         // Filter false positives: garbage arc names from discussion fragments,
         // author commentary, ordinals, truncated text, and comic citations.
         // Reject anything matching a comic citation pattern: "Title (YEAR) #N"
-        const isComicCitation = /[A-Z][A-Za-z\s&\'\-]+\(?\d{4}\)?\s*#\d+(?:\s*[-–—]\s*\d+)?/.test(name);
+        // Also handles colons in titles like "Marvels: Eye of the Camera (2008) #1-6"
+        // And slashes like "Sentry/Fantastic Four (2001) #1"
+        const isComicCitation = /[A-Z][A-Za-z\s&\'\-:\/.]+\(?\d{4}\)?\s*#\d+(?:\s*[-–—]\s*\d+)?/.test(name);
         if (
           name.length >= 6 &&
           name.length < 100 &&
@@ -60,9 +68,27 @@ function extractTimelineBlocks(page) {
         }
       }
 
-      // Extract comic citations: "Title (YEAR) #N" or "Title (YEAR) #N-N"
-      const comicMatches = text.matchAll(
-        /([A-Z][A-Za-z\s&\'\-]+(?:\([^)]*\))\s*#\d+(?:\s*[-–—]\s*\d+)?)/g
+      // Extract Deep Links from anchor elements within this block
+      // Each comic citation is rendered as: <a href="https://share.marvel.com/sharing/issue/...">Comic Title</a>
+      const linkMap = new Map(); // comicTitle -> deepLink
+      const anchors = el.querySelectorAll('a[href]');
+      for (const a of anchors) {
+        const href = (a.getAttribute('href') || '').trim();
+        const anchorText = (a.textContent || '').trim();
+        // Only capture Marvel deep links (share.marvel.com or marvel.smart.link)
+        if ((href.includes('share.marvel.com') || href.includes('marvel.smart.link')) && anchorText) {
+          // Check if this anchor text looks like a comic citation
+          // Also handles colons, slashes, and "vs." in titles like "Sentry vs. The Void (2001) #1"
+          if (/^[A-Z][A-Za-z\s&\'\-:\/.]+(?:\([^)]*\))\s*#\d+(?:\s*[-–—]\s*\d+)?$/.test(anchorText)) {
+            linkMap.set(anchorText, href);
+          }
+        }
+      }
+
+      // Extract comic citations from combined text (main block + subtitle)
+      // Also handles colons, slashes, and "vs." in titles like "Sentry vs. The Void (2001) #1"
+      const comicMatches = combinedText.matchAll(
+        /([A-Z][A-Za-z\s&\'\-:\/.]+(?:\([^)]*\))\s*#\d+(?:\s*[-–—]\s*\d+)?)/g
       );
       const comics = [];
       const seen = new Set();
@@ -70,15 +96,21 @@ function extractTimelineBlocks(page) {
         const title = match[1].trim();
         if (!seen.has(title) && title.length < 120) {
           seen.add(title);
-          comics.push(title);
+          // Attach deep link if found
+          const deepLink = linkMap.has(title) ? linkMap.get(title) : null;
+          comics.push({ title, deepLink });
         }
       }
 
       // Extract collector notes
-      const collectorMatch = text.match(/Collectors?:\s*([^\n]*?(?=\n\d|$))/);
+      const collectorMatch = combinedText.match(/Collectors?:\s*([^\n]*?(?=\n\d|$))/);
       const collectorNotes = collectorMatch ? collectorMatch[1].trim() : null;
 
-      blocks.push({ dateRange, arcNames, comics, collectorNotes });
+      // Extract cover image from <img> tag inside this block
+      const imgEl = el.querySelector('img');
+      const coverImage = imgEl ? (imgEl.getAttribute('data-src') || imgEl.getAttribute('src') || null) : null;
+
+      blocks.push({ dateRange, arcNames, comics, collectorNotes, coverImage });
     }
 
     return { timelineBlocks: blocks };
@@ -288,9 +320,26 @@ async function parseEventPage(page) {
       dateRange: block.dateRange,
       arcName: block.arcNames.length > 0 ? normalizeArcName(block.arcNames[0]) : null,
       multipleArcs: block.arcNames.length > 1 ? block.arcNames.map(normalizeArcName) : null,
-      comics: block.comics.map((title) => ({ title })),
+      comics: block.comics.map(({ title, deepLink }) => ({ title, deepLink })),
+      coverImage: block.coverImage,
       collectorNotes: block.collectorNotes,
     };
+
+    // Skip duplicates: same dateRange + arcName + same comic titles
+    const key = [
+      entry.dateRange,
+      entry.arcName || '',
+      entry.comics.map(c => c.title).sort().join('|'),
+    ].join('|||');
+    const isDup = timeline.some(e => {
+      const eKey = [
+        e.dateRange,
+        e.arcName || '',
+        e.comics.map(c => c.title).sort().join('|'),
+      ].join('|||');
+      return eKey === key;
+    });
+    if (isDup) continue;
 
     timeline.push(entry);
   }
@@ -320,7 +369,120 @@ async function parseSectionPage(page) {
   };
 }
 
+/**
+ * Extract Age of Krakoa events from image blocks.
+ * AoK uses a different layout: each event is an <img> with the event name
+ * in its data-src filename, and the timeline text is in the next sibling code-block.
+ */
+function extractAgeOfKrakoaBlocks(page) {
+  return page.evaluate(() => {
+    const blocks = [];
+    const allImageBlocks = Array.from(
+      document.querySelectorAll('div.sqs-block-image.sqs-text-ready')
+    );
+
+    // Skip first 2 (navigation: pre-modern.png, Modern.png) and last 3
+    // (pre-modern.png, Modern.png, COGU+Header.png)
+    const startIdx = 2;
+    const endIdx = allImageBlocks.length - 3;
+
+    for (let i = startIdx; i <= endIdx; i++) {
+      const block = allImageBlocks[i];
+      const img = block.querySelector('img');
+      if (!img) continue;
+
+      const dataSrc = img.getAttribute('data-src') || img.src || '';
+      // Extract filename from URL, decode URI, replace + with space, strip .png
+      const parts = dataSrc.split('/');
+      const filename = parts[parts.length - 1] || '';
+      const rawName = decodeURIComponent(filename)
+        .replace(/\+/g, ' ')
+        .replace(/\.png$/, '');
+
+      // Get sibling element text content
+      const sibling = block.nextElementSibling;
+      const siblingText = sibling ? sibling.textContent.trim().replace(/\s+/g, ' ') : '';
+
+      // Skip if sibling is empty or doesn't start with a date (House of X has CSS, not timeline)
+      if (!siblingText || !/^\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(siblingText)) {
+        continue;
+      }
+
+      // Extract date range (use new RegExp to avoid regex literal conflicts in page.evaluate)
+      const dateRegex = new RegExp(
+        '(\\d{1,2}\\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s*(?:\\d{4})?(?:\\s*[-–—]\\s*\\d{1,2}\\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s*(?:\\d{4})?))(?=\\s+[A-Z])'
+      );
+      const dateMatch = siblingText.match(dateRegex);
+      const dateRange = dateMatch ? dateMatch[1].trim() : '';
+
+      // Extract comic citations after the date range
+      const comics = [];
+      const seen = new Set();
+      const comicText = dateMatch ? siblingText.substring(dateMatch.index + dateMatch[0].length) : '';
+      const comicMatches = comicText.matchAll(
+        /([A-Z][A-Za-z\s&\x27\-]+(?:\([^)]*\))\s*#\d+(?:\s*[-–—]\s*\d+)?)/g
+      );
+      for (const m of comicMatches) {
+        const title = m[1].trim();
+        if (!seen.has(title) && title.length < 120) {
+          seen.add(title);
+          comics.push({ title });
+        }
+      }
+
+      // Extract collector notes (after "Notes:")
+      const notesMatch = siblingText.match(/Notes:\s*(.*?)(?=\n|$)/s);
+      const collectorNotes = notesMatch ? notesMatch[1].trim() : null;
+
+      blocks.push({
+        eventName: rawName,
+        dateRange,
+        comics,
+        collectorNotes,
+      });
+    }
+
+    return { aokBlocks: blocks };
+  });
+}
+
+/**
+ * Parse the Age of Krakoa standalone page.
+ * Extracts event names from image filenames, timeline from sibling code-blocks.
+ */
+async function parseAgeOfKrakoaPage(page) {
+  const [sectionData, blockData] = await Promise.all([
+    extractSectionData(page),
+    extractAgeOfKrakoaBlocks(page),
+  ]);
+
+  const timeline = [];
+
+  for (const block of blockData.aokBlocks) {
+    const entry = {
+      dateRange: block.dateRange,
+      arcName: null,
+      multipleArcs: null,
+      comics: block.comics,
+      collectorNotes: block.collectorNotes,
+      eventName: block.eventName,
+    };
+
+    timeline.push(entry);
+  }
+
+  return {
+    title: sectionData.title || 'AGE OF KRAKOA 2019-2024',
+    dateRange: '2019 - 2024',
+    description: sectionData.description || '',
+    timeline,
+    reviews: [],
+    readingLists: [],
+  };
+}
+
 module.exports = {
   parseEventPage,
   parseSectionPage,
+  parseAgeOfKrakoaPage,
 };

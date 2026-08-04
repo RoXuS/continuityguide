@@ -324,6 +324,22 @@ async function parseEventPage(page) {
       collectorNotes: block.collectorNotes,
     };
 
+    // Skip duplicates: same dateRange + arcName + same comic titles
+    const key = [
+      entry.dateRange,
+      entry.arcName || '',
+      entry.comics.map(c => c.title).sort().join('|'),
+    ].join('|||');
+    const isDup = timeline.some(e => {
+      const eKey = [
+        e.dateRange,
+        e.arcName || '',
+        e.comics.map(c => c.title).sort().join('|'),
+      ].join('|||');
+      return eKey === key;
+    });
+    if (isDup) continue;
+
     timeline.push(entry);
   }
 

@@ -6,11 +6,14 @@ import {
   signInWithPopup,
   signOut,
   onAuthStateChanged,
-  User,
+  type User,
   connectAuthEmulator,
   signInWithEmailAndPassword,
 } from 'firebase/auth';
 import { getFirestore, Firestore, connectFirestoreEmulator } from 'firebase/firestore';
+
+// Re-export User type so consumers can import from firebase.js
+export type { User } from 'firebase/auth';
 
 // Firebase configuration
 const firebaseConfig = {
@@ -40,6 +43,44 @@ if (isDev && import.meta.env.VITE_USE_EMULATOR !== 'false') {
 }
 
 /**
+ * Firebase Auth error code → user-friendly message mapping.
+ */
+const AUTH_ERROR_MAP: Record<string, string> = {
+  'auth/user-not-found': 'No account found with this email address.',
+  'auth/wrong-password': 'Incorrect password. Please try again.',
+  'auth/invalid-email': 'That doesn\'t look like a valid email address.',
+  'auth/user-disabled': 'This account has been disabled. Contact support.',
+  'auth/too-many-requests': 'Too many attempts. Please try again later.',
+  'auth/invalid-credential': 'Invalid email or password. Please check and retry.',
+  'auth/invalid-verification-code': 'Invalid code. Please request a new one.',
+  'auth/weak-password': 'Password is too weak. Use at least 6 characters.',
+  'auth/email-already-in-use': 'An account with this email already exists.',
+  'auth/network-request-failed': 'Network error. Check your connection and try again.',
+  'auth/unauthorized-domain': 'This domain isn\'t authorized. Add it in Firebase Console.',
+  'auth/sign-in-failed': 'Sign-in failed. Please try again.',
+};
+
+/**
+ * Convert a Firebase auth error (or any value) into a user-friendly message.
+ * Returns { message, code } so callers can display both.
+ */
+export function formatAuthError(error: unknown): { message: string; code: string | null } {
+  const code = (error instanceof Error && (error as any).code)
+    ? (error as any).code
+    : null;
+
+  if (code && code in AUTH_ERROR_MAP) {
+    return { message: AUTH_ERROR_MAP[code], code };
+  }
+
+  if (error instanceof Error) {
+    return { message: error.message, code };
+  }
+
+  return { message: String(error), code: null };
+}
+
+/**
  * Sign in — Email/Password in dev (emulator), Google popup in production.
  *
  * In dev mode: create a test user via the Firebase Emulator UI
@@ -47,24 +88,42 @@ if (isDev && import.meta.env.VITE_USE_EMULATOR !== 'false') {
  * credentials in the app's sign-in dialog.
  *
  * In production: real Google popup is used.
+ *
+ * Throws a human-readable message suitable for end-user display.
+ * Technical details are logged with `console.warn` only.
  */
-export async function signInWithGoogle(email: string, password: string): Promise<User> {
+export async function signIn(email: string, password: string): Promise<User> {
   const isDev = import.meta.env.DEV;
   const useEmulator = import.meta.env.VITE_USE_EMULATOR !== 'false';
 
   if (isDev && useEmulator) {
     // Dev mode: email/password via the emulator
-    const result = await signInWithEmailAndPassword(auth, email, password);
-    return result.user;
+    try {
+      const result = await signInWithEmailAndPassword(auth, email, password);
+      return result.user;
+    } catch (error) {
+      console.warn('[auth] sign-in failed', error);
+      const friendly = formatAuthError(error).message;
+      const e = new Error(friendly);
+      Object.defineProperty(e, 'code', { value: (error as Error & { code?: string }).code, writable: false });
+      throw e;
+    }
   }
 
-  // Production: real Google popup
+  // Production: Google popup (email/password fields are hidden)
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
   } catch (error) {
-    console.error('Login error:', error);
-    throw error;
+    // Log full technical details for the developer
+    console.warn('[auth] sign-in failed', error);
+
+    // Map to a user-friendly message; fall back to a generic message
+    const friendly = formatAuthError(error).message;
+
+    const e = new Error(friendly);
+    Object.defineProperty(e, 'code', { value: (error as Error & { code?: string }).code, writable: false });
+    throw e;
   }
 }
 

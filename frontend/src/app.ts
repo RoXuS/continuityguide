@@ -5,9 +5,45 @@ import {type Event as EventType} from './db.js';
 import {type User} from 'firebase/auth';
 import './components/event-view.js';
 import './components/admin-panel.js';
-import {onAuthChange, signInWithGoogle, signOutUser} from './firebase.js';
+import './components/sidebar.js';
+import {onAuthChange, signIn, signOutUser} from './firebase.js';
 import {getSections, getEvents, getEvent} from './db.js';
 import page from 'page';
+
+/**
+ * Original scrape order per section — matches continuityguide.net config.js.
+ * Used to sort events in the same order as the source site.
+ */
+const SCRAPE_ORDER: Record<string, string[]> = {
+  'marvel-premodern': [
+    'assemble', 'kreeskrullwar', 'kangwar', 'phoenixsaga',
+    'secretwars80s', 'secretwars2', 'inferno', 'infinity-gauntlet',
+    'infinity-war', 'age-of-apocalypse', 'onslaught', 'heroesreborn',
+    'maximumsecurity', 'kangdynasty', 'planetx-premodern',
+  ],
+  'marvel-modern': [
+    'prologue', 'planetx', 'disassembled', 'house-of-m',
+    'civil-war', 'world-war-hulk', 'secret-invasion', 'dark-reign',
+    'siege', 'fear-itself', 'avengers-vs-xmen', 'ultimate',
+    'infinity', 'original-sin', 'axis', 'secret-wars',
+    'civil-war-2', 'inhumans-vs-xmen', 'secret-empire',
+    'infinity-wars', 'war-of-the-realms', 'houseofx',
+    'king-in-black', 'devilsreign', 'judgmentday', 'fallofx',
+  ],
+};
+
+function sortEvents(events: EventType[], sectionId: string): EventType[] {
+  const order = SCRAPE_ORDER[sectionId];
+  if (!order || order.length === 0) return events;
+  return [...events].sort((a, b) => {
+    const ai = order.indexOf(a.eventSlug ?? a.id);
+    const bi = order.indexOf(b.eventSlug ?? b.id);
+    if (ai >= 0 && bi >= 0) return ai - bi;
+    if (ai >= 0) return -1;
+    if (bi >= 0) return 1;
+    return 0;
+  });
+}
 
 /**
  * Main application — flat layout like continuityguide.net
@@ -26,6 +62,9 @@ export class ContinuityApp extends LitElement {
   @state() showLoginDialog: boolean = false;
   @state() signInEmail: string = 'test@test.com';
   @state() signInPassword: string = 'testpassword';
+  @state() authError: string = '';
+  @state() signingIn: boolean = false;
+  @state() sidebarOpen: boolean = false;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -112,11 +151,11 @@ export class ContinuityApp extends LitElement {
 
       this.sections = sections;
 
-      // Load events for each section
+      // Load events for each section, preserving original scrape order
       const allEvents: EventType[] = [];
       for (const section of sections) {
         const sectionEvents = await getEvents(section.id);
-        allEvents.push(...sectionEvents);
+        allEvents.push(...sortEvents(sectionEvents, section.id));
       }
       this.events = allEvents;
     } catch (err) {
@@ -128,20 +167,30 @@ export class ContinuityApp extends LitElement {
   }
 
   private async _handleSignIn(): Promise<void> {
+    this.authError = '';
+    this.signingIn = false;
     this.showLoginDialog = true;
   }
 
   private _closeLoginDialog(): void {
     this.showLoginDialog = false;
+    this.authError = '';
+    this.signingIn = false;
   }
 
   private async _doSignInWithGoogle(): Promise<void> {
-    this.showLoginDialog = false;
+    this.signingIn = true;
+    this.authError = '';
+
     try {
-      await signInWithGoogle(this.signInEmail, this.signInPassword);
+      await signIn(this.signInEmail, this.signInPassword);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.error = `Login failed: ${message}`;
+      const { message } = err instanceof Error
+        ? { message: err.message }
+        : { message: String(err) };
+      this.authError = message;
+    } finally {
+      this.signingIn = false;
     }
   }
 
@@ -180,9 +229,33 @@ export class ContinuityApp extends LitElement {
     return html`
       <div class="app">
         ${this._renderHeader()}
-        ${this.selectedEvent ? this._renderEventView() : this._renderHome()}
+        <div class="app-body">
+          <div class="app-content ${this.sidebarOpen ? 'content-sidebar' : ''}">
+            ${this.selectedEvent ? this._renderEventView() : this._renderHome()}
+          </div>
+        </div>
       </div>
       ${this.showLoginDialog ? this._renderLoginDialog() : ''}
+      ${this.sidebarOpen ? html`<div class="sidebar-overlay" @click=${this._toggleSidebar}></div>` : ''}
+      ${this.sidebarOpen ? this._renderSidebar() : ''}
+    `;
+  }
+
+  private _renderSidebar() {
+    return html`
+      <div class="slide-sidebar">
+        <continuity-sidebar
+          style="height: 100%;"
+          .sections=${this.sections}
+          .events=${this.events}
+          .selectedEventId=${this.selectedEvent?.id ?? null}
+          .selectedSection=${this.selectedEvent?.section ?? null}
+          @event-select=${(e: CustomEvent<EventType>) => this._handleEventSelect(e.detail)}
+          @section-select=${() => {
+            this.sidebarOpen = false;
+          }}
+        ></continuity-sidebar>
+      </div>
     `;
   }
 
@@ -191,6 +264,13 @@ export class ContinuityApp extends LitElement {
       <header class="header">
         <div class="header-content">
           <div class="logo-row">
+            <button class="hamburger-btn" @click=${this._toggleSidebar} aria-label="Toggle navigation">
+              <svg width="22" height="16" viewBox="0 0 22 16" fill="none">
+                <rect y="0" width="22" height="2" rx="1" fill="#f09467"/>
+                <rect y="7" width="22" height="2" rx="1" fill="#f09467"/>
+                <rect y="14" width="22" height="2" rx="1" fill="#f09467"/>
+              </svg>
+            </button>
             <img
               src="https://images.squarespace-cdn.com/content/v1/6173d5e5258ec8031d3d5f78/4c60b72e-519e-4814-88fc-aba43087a15c/COGU+Header.png?format=1500w"
               alt="Continuity Guide"
@@ -206,6 +286,10 @@ export class ContinuityApp extends LitElement {
         </div>
       </header>
     `;
+  }
+
+  private _toggleSidebar(): void {
+    this.sidebarOpen = !this.sidebarOpen;
   }
 
   private _renderLoginDialog() {
@@ -236,25 +320,39 @@ export class ContinuityApp extends LitElement {
                     @input=${(e: Event) => { this.signInPassword = (e.target as HTMLInputElement).value; }}
                     required
                   />
-                  <button type="submit" class="dialog-btn dialog-btn-submit">Sign In</button>
+                  <button type="submit" class="dialog-btn dialog-btn-submit" ?disabled=${this.signingIn}>
+                    ${this.signingIn ? html`<span class="dialog-spinner"></span> Signing in…` : 'Sign In'}
+                  </button>
                 </form>
               `
             : html`
                 <p class="dialog-subtitle">Click Google to sign in</p>
                 <div class="dialog-buttons">
-                  <button class="dialog-btn dialog-btn-google" @click=${this._doSignInWithGoogle}>
-                    <svg class="google-icon" viewBox="0 0 48 48">
-                      <path fill="#EA4335" d="M24 9.4c2.3 0 4.6.2 6.7.8v3.5h-4.8c-1 2.8-3.2 5.1-5.9 6.6v3.8h7.5c4.4-4 6.9-9.9 6.9-15.6 0-.8 0-1.7-.1-2.5A9.4 9.4 0 0 0 24 9.4z"/>
-                      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.3h12.7c-.6 3-2.3 5.5-4.8 7.2l7.3 5.7c4.3-4 6.8-9.9 6.8-16.7z"/>
-                      <path fill="#FBBC05" d="M10.3 28.2c-1.2-2.3-1.9-4.9-1.9-7.7s.7-5.5 1.9-7.7l-7.3-5.7C.8 13.2 0 16.4 0 20.5s.8 7.3 2.9 9.9l7.3-5.7z"/>
-                      <path fill="#34A853" d="M24 46c3.2 0 6.2-.9 8.5-2.6l-7.3-5.7c-1.8.5-3.8.8-5.9.8-4.3 0-8-2.9-9.3-6.8l-7.3 5.7C4.5 42.2 13.6 46 24 46z"/>
-                      <path fill="none" d="M0 0h48v48H0z"/>
-                    </svg>
-                    Google
+                  <button class="dialog-btn dialog-btn-google" @click=${this._doSignInWithGoogle} ?disabled=${this.signingIn}>
+                    ${this.signingIn
+                      ? html`<span class="dialog-spinner"></span> Signing in…`
+                      : html`<svg class="google-icon" viewBox="0 0 48 48">
+                          <path fill="#EA4335" d="M24 9.4c2.3 0 4.6.2 6.7.8v3.5h-4.8c-1 2.8-3.2 5.1-5.9 6.6v3.8h7.5c4.4-4 6.9-9.9 6.9-15.6 0-.8 0-1.7-.1-2.5A9.4 9.4 0 0 0 24 9.4z"/>
+                          <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.3h12.7c-.6 3-2.3 5.5-4.8 7.2l7.3 5.7c4.3-4 6.8-9.9 6.8-16.7z"/>
+                          <path fill="#FBBC05" d="M10.3 28.2c-1.2-2.3-1.9-4.9-1.9-7.7s.7-5.5 1.9-7.7l-7.3-5.7C.8 13.2 0 16.4 0 20.5s.8 7.3 2.9 9.9l7.3-5.7z"/>
+                          <path fill="#34A853" d="M24 46c3.2 0 6.2-.9 8.5-2.6l-7.3-5.7c-1.8.5-3.8.8-5.9.8-4.3 0-8-2.9-9.3-6.8l-7.3 5.7C4.5 42.2 13.6 46 24 46z"/>
+                          <path fill="none" d="M0 0h48v48H0z"/>
+                        </svg>
+                        Google`
+                    }
                   </button>
                 </div>
               `
           }
+          ${this.authError ? html`
+            <div class="dialog-error" role="alert">
+              <svg class="dialog-error-icon" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clip-rule="evenodd"/>
+              </svg>
+              <span>${this.authError}</span>
+              <button class="dialog-error-dismiss" @click=${this._closeLoginDialog} title="Dismiss">&times;</button>
+            </div>
+          ` : ''}
         </div>
       </div>
     `;
@@ -284,7 +382,6 @@ export class ContinuityApp extends LitElement {
                     <div class="event-card-date">${event.dateRange}</div>
                     ${event.description ? html`<div class="event-card-desc">${event.description.substring(0, 120)}...</div>` : ''}
                     <div class="event-card-footer">
-                      <span class="comic-count">${event.timeline?.reduce((n, e) => n + e.comics?.length || 0, 0) || 0} comics</span>
                       <span class="arrow">→</span>
                     </div>
                   </div>
@@ -332,6 +429,42 @@ export class ContinuityApp extends LitElement {
       height: 100%;
     }
 
+    .app-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .sidebar-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 50;
+    }
+
+    .slide-sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 280px;
+      height: 100dvh;
+      z-index: 99;
+      animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(0); }
+    }
+
+    .app-content {
+      min-height: 0;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+      padding: 32px 24px 48px;
+    }
+
     .header {
       background: #352245;
       border-bottom: 2px solid #f09467;
@@ -363,6 +496,30 @@ export class ContinuityApp extends LitElement {
     .nav {
       display: flex;
       gap: 8px;
+    }
+
+    .hamburger-btn {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+      margin-right: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: background 0.15s;
+    }
+
+    .hamburger-btn:hover {
+      background: #f0946720;
+    }
+
+    .sidebar-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 49;
     }
 
     .content {
@@ -399,9 +556,7 @@ export class ContinuityApp extends LitElement {
 
     /* ── Home layout ── */
     .home-content {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 32px 24px;
+      width: 100%;
     }
 
     .section-block {
@@ -494,9 +649,7 @@ export class ContinuityApp extends LitElement {
 
     /* ── Event detail layout ── */
     .event-layout {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 0 24px 48px;
+      width: 100%;
     }
 
     .event-breadcrumb {
@@ -703,6 +856,76 @@ export class ContinuityApp extends LitElement {
     .google-icon {
       width: 20px;
       height: 20px;
+    }
+
+    /* ── Loading spinner ── */
+    .dialog-spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(53, 34, 69, 0.3);
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    .dialog-btn-submit .dialog-spinner {
+      border-color: rgba(60, 34, 69, 0.3);
+      border-top-color: #1c1c1c;
+    }
+
+    /* ── Error banner ── */
+    .dialog-error {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 20px;
+      padding: 12px 14px;
+      background: rgba(234, 67, 53, 0.1);
+      border: 1px solid rgba(234, 67, 53, 0.3);
+      border-radius: 8px;
+      color: #ea4335;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .dialog-error-icon {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      color: #ea4335;
+    }
+
+    .dialog-error span {
+      flex: 1;
+    }
+
+    .dialog-error-dismiss {
+      flex-shrink: 0;
+      background: transparent;
+      border: none;
+      color: #ea4335;
+      font-size: 18px;
+      cursor: pointer;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: background 0.15s;
+    }
+
+    .dialog-error-dismiss:hover {
+      background: rgba(234, 67, 53, 0.15);
+    }
+
+    .dialog-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none !important;
     }
   `;
 }

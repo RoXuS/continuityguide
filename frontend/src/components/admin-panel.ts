@@ -137,7 +137,8 @@ export class ContinuityAdminPanel extends LitElement {
   private _renderViewMode() {
     if (!this.event) return html``;
 
-    const totalComics = this.event.timeline?.reduce((sum, entry) => sum + (entry.comics?.length || 0), 0) || 0;
+    const e = this.event as unknown as { timeline?: { comics?: { title: string }[] }[] };
+    const totalComics = e.timeline?.reduce((sum: number, entry) => sum + (entry.comics?.length || 0), 0) || 0;
 
     return html`
       <div class="admin-view">
@@ -148,7 +149,7 @@ export class ContinuityAdminPanel extends LitElement {
         <div class="admin-meta">
           <p><strong>ID:</strong> ${this.event.id}</p>
           <p><strong>Section:</strong> ${this.event.section}</p>
-          <p><strong>Timeline entries:</strong> ${this.event.timeline?.length || 0}</p>
+          <p><strong>Timeline entries:</strong> ${e.timeline?.length || 0}</p>
           <p><strong>Comics:</strong> ${totalComics}</p>
         </div>
 

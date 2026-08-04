@@ -6,11 +6,8 @@ import {
   setDoc,
   deleteDoc,
   serverTimestamp,
-  getFirestore,
 } from 'firebase/firestore';
 import { db } from './firebase.js';
-
-export { ComicWithId };
 
 // ── Collections ──────────────────────────────────────────────────────
 const SECTIONS_ROOT = 'sections_root';
@@ -32,6 +29,7 @@ export interface Section extends SectionData {
 export interface ComicEntry {
   title: string;
   deepLink: string | null;
+  comicIndex: number;
 }
 
 export interface ComicWithId extends ComicEntry {
@@ -46,6 +44,7 @@ export interface TimelineEntry {
   comics: ComicEntry[];
   coverImage: string | null;
   collectorNotes: string | null;
+  entryIndex?: number;
 }
 
 export interface EventData {
@@ -85,6 +84,17 @@ function hashString(s: string): string {
 
 function comicIdFromTitle(eventId: string, entryId: string, title: string): string {
   return hashString(`${eventId}/${entryId}/${title}`);
+}
+
+/**
+ * Generate a unique entry ID that includes the comic titles
+ * to avoid collisions when dateRange + arcName are identical.
+ */
+function entryIdFromData(eventId: string, dateRange: string, arcName: string | null, comics: { title: string }[]): string {
+  const comicKey = comics && comics.length > 0
+    ? comics.map(c => c.title).sort().join('|')
+    : '';
+  return hashString(`${eventId}/${dateRange}/${arcName || 'no-arc'}/${comicKey}`);
 }
 
 // ── Section queries ──────────────────────────────────────────────────
@@ -132,11 +142,14 @@ export async function getEntries(sectionSlug: string, eventId: string): Promise<
 /**
  * Get all comics for an entry from its sub-collection.
  * Each comic gets a unique `id` from its Firestore doc ID (hash of title).
+ * Comics are sorted by `comicIndex` to preserve original scrape order.
  */
 export async function getComics(sectionSlug: string, eventId: string, entryId: string): Promise<ComicWithId[]> {
   const comicsCol = collection(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries', entryId, 'comics');
   const snap = await getDocs(comicsCol);
-  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as ComicWithId);
+  return snap.docs
+    .map(d => ({ ...d.data(), id: d.id }) as ComicWithId)
+    .sort((a, b) => (a.comicIndex ?? Infinity) - (b.comicIndex ?? Infinity));
 }
 
 // ── Event CRUD ───────────────────────────────────────────────────────
@@ -180,8 +193,9 @@ export async function upsertEvent(event: Event, timeline: TimelineEntry[]): Prom
   }, { merge: true });
 
   // Entry + comics
-  for (const entry of timeline) {
-    const entryId = hashString(`${event.id}/${entry.dateRange}/${entry.arcName || 'no-arc'}`);
+  for (let idx = 0; idx < timeline.length; idx++) {
+    const entry = timeline[idx];
+    const entryId = entryIdFromData(event.id, entry.dateRange, entry.arcName, entry.comics);
     const entryRef = doc(db, SECTIONS_ROOT, event.section, 'events', event.id, 'entries', entryId);
     await setDoc(entryRef, {
       dateRange: entry.dateRange,
@@ -189,15 +203,18 @@ export async function upsertEvent(event: Event, timeline: TimelineEntry[]): Prom
       multipleArcs: entry.multipleArcs,
       coverImage: entry.coverImage,
       collectorNotes: entry.collectorNotes,
+      entryIndex: idx,
     }, { merge: true });
 
     // Comics
-    for (const comic of entry.comics) {
+    for (let cIdx = 0; cIdx < entry.comics.length; cIdx++) {
+      const comic = entry.comics[cIdx];
       const comicId = comicIdFromTitle(event.id, entryId, comic.title);
       const comicRef = doc(db, SECTIONS_ROOT, event.section, 'events', event.id, 'entries', entryId, 'comics', comicId);
       await setDoc(comicRef, {
         title: comic.title,
         deepLink: comic.deepLink,
+        comicIndex: cIdx,
       }, { merge: true });
     }
   }
