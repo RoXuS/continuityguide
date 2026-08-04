@@ -7,6 +7,8 @@ import {
   signOut,
   onAuthStateChanged,
   User,
+  connectAuthEmulator,
+  signInWithEmailAndPassword,
 } from 'firebase/auth';
 import { getFirestore, Firestore, connectFirestoreEmulator } from 'firebase/firestore';
 
@@ -29,18 +31,34 @@ export const googleProvider = new GoogleAuthProvider();
 const isDev = import.meta.env.DEV;
 if (isDev && import.meta.env.VITE_USE_EMULATOR !== 'false') {
   // Auth emulator on port 9099
-  // connectAuthEmulator(auth, 'http://localhost:9099', {
-  //   disableWarnings: true,
-  // });
+  connectAuthEmulator(auth, 'http://localhost:9099', {
+    disableWarnings: true,
+  });
 
   // Firestore emulator on port 8080
   connectFirestoreEmulator(db, 'localhost', 8080);
 }
 
 /**
- * Sign in with Google popup
+ * Sign in — Email/Password in dev (emulator), Google popup in production.
+ *
+ * In dev mode: create a test user via the Firebase Emulator UI
+ * (http://localhost:4001/auth → Users → Add user), then enter those
+ * credentials in the app's sign-in dialog.
+ *
+ * In production: real Google popup is used.
  */
-export async function signInWithGoogle(): Promise<User> {
+export async function signInWithGoogle(email: string, password: string): Promise<User> {
+  const isDev = import.meta.env.DEV;
+  const useEmulator = import.meta.env.VITE_USE_EMULATOR !== 'false';
+
+  if (isDev && useEmulator) {
+    // Dev mode: email/password via the emulator
+    const result = await signInWithEmailAndPassword(auth, email, password);
+    return result.user;
+  }
+
+  // Production: real Google popup
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;

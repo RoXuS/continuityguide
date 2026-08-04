@@ -10,7 +10,7 @@ declare module 'page' {
     (path: string, handler: (ctx: Context) => void): void;
     (handler: (ctx: Context) => void): void;
     start(options?: { click: boolean; autoStart: boolean }): void;
-    replaceState(data: unknown, url: string): void;
+    show(path: string, options?: { replace?: boolean }): void;
   }
 
   const page: Page;

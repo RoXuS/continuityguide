@@ -4,7 +4,12 @@
     "indexes": "firestore.indexes.json"
   },
   "auth": {
-    "disabled": false
+    "disabled": false,
+    "sign_in": {
+      "google": {
+        "enabled": true
+      }
+    }
   },
   "emulators": {
     "firestore": {

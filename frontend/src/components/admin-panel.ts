@@ -52,7 +52,7 @@ export class ContinuityAdminPanel extends LitElement {
     this.error = '';
 
     try {
-      await updateEvent(this.event.id, this.editData as Partial<EventData>);
+      await updateEvent(this.event.id, this.event.section, this.editData as Partial<EventData>);
       this.isEditing = false;
       this.dispatchEvent(new CustomEvent('event-updated', {
         bubbles: true,
@@ -71,7 +71,7 @@ export class ContinuityAdminPanel extends LitElement {
 
     this.loading = true;
     try {
-      await deleteEvent(this.event.id);
+      await deleteEvent(this.event.id, this.event.section);
       this.dispatchEvent(new CustomEvent('event-deleted', {
         bubbles: true,
         composed: true,

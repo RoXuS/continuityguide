@@ -1,21 +1,21 @@
 import {
   collection,
   doc,
-  DocumentData,
   getDoc,
   getDocs,
-  query,
-  where,
   setDoc,
-  updateDoc,
   deleteDoc,
   serverTimestamp,
-  DocumentSnapshot,
-  QueryDocumentSnapshot,
+  getFirestore,
 } from 'firebase/firestore';
 import { db } from './firebase.js';
 
-// ── Types ──────────────────────────────────────────────────────────────
+export { ComicWithId };
+
+// ── Collections ──────────────────────────────────────────────────────
+const SECTIONS_ROOT = 'sections_root';
+
+// ── Types ────────────────────────────────────────────────────────────
 
 export interface SectionData {
   name: string;
@@ -34,7 +34,12 @@ export interface ComicEntry {
   deepLink: string | null;
 }
 
+export interface ComicWithId extends ComicEntry {
+  id: string;  // unique ID from Firestore comic document (hash of title)
+}
+
 export interface TimelineEntry {
+  id: string;
   dateRange: string;
   arcName: string | null;
   multipleArcs: string[] | null;
@@ -50,142 +55,209 @@ export interface EventData {
   section: string;
   eventSlug: string;
   eventName: string;
-  timeline: TimelineEntry[];
-  readingLists: unknown[];
-  reviews: unknown[];
   createdAt: unknown;
   updatedAt: unknown;
 }
 
-export interface Event extends EventData {
+export interface Event {
   id: string;
+  title: string;
+  dateRange: string;
+  description: string;
+  section: string;
+  eventSlug: string;
+  eventName: string;
+  createdAt: unknown;
+  updatedAt: unknown;
 }
 
-// ── Collections ──────────────────────────────────────────────────────
-const SECTIONS_COLLECTION = 'sections';
-const EVENTS_COLLECTION = 'events';
+// ── Hash helpers ─────────────────────────────────────────────────────
 
-// ── Helpers ──────────────────────────────────────────────────────────
-
-function snapshotToDocument<T>(snapshot: QueryDocumentSnapshot<DocumentData>): T & { id: string } {
-  return { id: snapshot.id, ...snapshot.data() } as T & { id: string };
+function hashString(s: string): string {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h = ((h << 5) - h) + ch;
+    h |= 0; // Convert to 32bit int
+  }
+  return Math.abs(h).toString(36);
 }
 
-// ── Sections ─────────────────────────────────────────────────────────
+function comicIdFromTitle(eventId: string, entryId: string, title: string): string {
+  return hashString(`${eventId}/${entryId}/${title}`);
+}
 
-/**
- * Get all sections
- */
+// ── Section queries ──────────────────────────────────────────────────
+
 export async function getSections(): Promise<Section[]> {
-  const snapshot = await getDocs(collection(db, SECTIONS_COLLECTION));
-  return snapshot.docs.map(snapshotToDocument<SectionData>);
+  const snap = await getDocs(collection(db, SECTIONS_ROOT));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as Section);
+}
+
+// ── Event queries ────────────────────────────────────────────────────
+
+/**
+ * Get all events for a section from its sub-collection.
+ */
+export async function getEvents(sectionSlug: string): Promise<Event[]> {
+  const eventsCol = collection(db, SECTIONS_ROOT, sectionSlug, 'events');
+  const snap = await getDocs(eventsCol);
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as Event);
 }
 
 /**
- * Get a single section by slug
+ * Get a single event by ID — searches across all sections.
  */
-export async function getSection(slug: string): Promise<Section | null> {
-  const ref = doc(db, SECTIONS_COLLECTION, slug);
-  const snapshot: DocumentSnapshot<DocumentData> = await getDoc(ref);
-  return snapshot.exists() ? snapshotToDocument<SectionData>(snapshot as QueryDocumentSnapshot<DocumentData>) : null;
-}
-
-// ── Events ───────────────────────────────────────────────────────────
-
-/**
- * Get all events, optionally filtered by section
- */
-export async function getEvents(sectionSlug: string | null = null): Promise<Event[]> {
-  let q;
-
-  if (sectionSlug) {
-    q = query(collection(db, EVENTS_COLLECTION), where('section', '==', sectionSlug));
-  } else {
-    q = query(collection(db, EVENTS_COLLECTION));
+export async function getEvent(eventId: string): Promise<Event> {
+  const sectionsSnap = await getDocs(collection(db, SECTIONS_ROOT));
+  for (const sectionSnap of sectionsSnap.docs) {
+    const eventRef = doc(db, SECTIONS_ROOT, sectionSnap.id, 'events', eventId);
+    const eventSnap = await getDoc(eventRef);
+    if (eventSnap.exists()) {
+      return { ...eventSnap.data(), id: eventSnap.id } as Event;
+    }
   }
-
-  const snapshot = await getDocs(q);
-  const events = snapshot.docs.map(snapshotToDocument<EventData>);
-
-  // Enforce preferred section order: Pre-Modern → Modern → Age of Krakoa
-  const sectionOrder: Record<string, number> = { 'Marvel Pre-Modern': 0, 'Marvel Modern': 1 };
-  // Map from slug to display name for sorting
-  const slugToDisplay: Record<string, string> = {
-    'marvel-premodern': 'Marvel Pre-Modern',
-    'marvel-modern': 'Marvel Modern',
-  };
-  events.sort((a, b) => {
-    const aKey = slugToDisplay[a.section ?? ''] ?? a.section ?? '';
-    const bKey = slugToDisplay[b.section ?? ''] ?? b.section ?? '';
-    const section = sectionOrder[aKey] - sectionOrder[bKey];
-    if (section !== 0) return section;
-    return a.dateRange.localeCompare(b.dateRange);
-  });
-
-  return events;
+  throw new Error(`Event ${eventId} not found`);
 }
 
 /**
- * Get a single event by its generated ID
- * ID format: {sectionKey}-{eventSlug} (e.g., "marvel-premodern-assemble")
+ * Get all timeline entries for an event from its sub-collection.
  */
-export async function getEvent(eventId: string): Promise<Event | null> {
-  const ref = doc(db, EVENTS_COLLECTION, eventId);
-  const snapshot: DocumentSnapshot<DocumentData> = await getDoc(ref);
-  return snapshot.exists() ? snapshotToDocument<EventData>(snapshot as QueryDocumentSnapshot<DocumentData>) : null;
+export async function getEntries(sectionSlug: string, eventId: string): Promise<TimelineEntry[]> {
+  const entriesCol = collection(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries');
+  const snap = await getDocs(entriesCol);
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as TimelineEntry);
 }
 
-// ── Admin CRUD ───────────────────────────────────────────────────────
+/**
+ * Get all comics for an entry from its sub-collection.
+ * Each comic gets a unique `id` from its Firestore doc ID (hash of title).
+ */
+export async function getComics(sectionSlug: string, eventId: string, entryId: string): Promise<ComicWithId[]> {
+  const comicsCol = collection(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries', entryId, 'comics');
+  const snap = await getDocs(comicsCol);
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as ComicWithId);
+}
+
+// ── Event CRUD ───────────────────────────────────────────────────────
 
 /**
- * Create or update an event (admin)
+ * Update only the editable fields of an event.
  */
-export async function saveEvent(eventId: string, eventData: Partial<EventData>): Promise<void> {
-  const ref = doc(db, EVENTS_COLLECTION, eventId);
-  await setDoc(ref, {
-    ...eventData,
+export async function updateEvent(eventId: string, sectionSlug: string, fields: Partial<EventData>): Promise<void> {
+  const eventRef = doc(db, SECTIONS_ROOT, sectionSlug, 'events', eventId);
+  const updates: Partial<EventData> = {};
+  if (fields.title !== undefined) updates.title = fields.title;
+  if (fields.dateRange !== undefined) updates.dateRange = fields.dateRange;
+  if (fields.description !== undefined) updates.description = fields.description;
+  if (fields.createdAt !== undefined) updates.createdAt = fields.createdAt;
+  if (fields.updatedAt !== undefined) updates.updatedAt = fields.updatedAt;
+  if (fields.section !== undefined) updates.section = fields.section;
+  if (fields.eventSlug !== undefined) updates.eventSlug = fields.eventSlug;
+  if (fields.eventName !== undefined) updates.eventName = fields.eventName;
+  updates.updatedAt = serverTimestamp();
+  await setDoc(eventRef, updates, { merge: true });
+}
+
+/**
+ * Upsert event + entries + comics as nested sub-collections:
+ *   sections_root/{sectionSlug}/events/{eventId}/...
+ *   sub-coll entries/{entryId}/comics/{comicId}/...
+ */
+
+export async function upsertEvent(event: Event, timeline: TimelineEntry[]): Promise<void> {
+  // Event doc under sections_root/{sectionSlug}/events/{eventId}
+  const eventRef = doc(db, SECTIONS_ROOT, event.section, 'events', event.id);
+  await setDoc(eventRef, {
+    title: event.title,
+    dateRange: event.dateRange,
+    description: event.description,
+    section: event.section,
+    eventSlug: event.eventSlug,
+    eventName: event.eventName,
+    createdAt: event.createdAt || serverTimestamp(),
     updatedAt: serverTimestamp(),
+  }, { merge: true });
+
+  // Entry + comics
+  for (const entry of timeline) {
+    const entryId = hashString(`${event.id}/${entry.dateRange}/${entry.arcName || 'no-arc'}`);
+    const entryRef = doc(db, SECTIONS_ROOT, event.section, 'events', event.id, 'entries', entryId);
+    await setDoc(entryRef, {
+      dateRange: entry.dateRange,
+      arcName: entry.arcName,
+      multipleArcs: entry.multipleArcs,
+      coverImage: entry.coverImage,
+      collectorNotes: entry.collectorNotes,
+    }, { merge: true });
+
+    // Comics
+    for (const comic of entry.comics) {
+      const comicId = comicIdFromTitle(event.id, entryId, comic.title);
+      const comicRef = doc(db, SECTIONS_ROOT, event.section, 'events', event.id, 'entries', entryId, 'comics', comicId);
+      await setDoc(comicRef, {
+        title: comic.title,
+        deepLink: comic.deepLink,
+      }, { merge: true });
+    }
+  }
+}
+
+/**
+ * Delete event + all entries + all comics (deep delete).
+ */
+export async function deleteEvent(eventId: string, sectionSlug: string): Promise<void> {
+  const entriesSnap = await getDocs(collection(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries'));
+  for (const entryDoc of entriesSnap.docs) {
+    // Comics
+    const comicsSnap = await getDocs(collection(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries', entryDoc.id, 'comics'));
+    for (const c of comicsSnap.docs) {
+      await deleteDoc(doc(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries', entryDoc.id, 'comics', c.id));
+    }
+    // Entry
+    await deleteDoc(doc(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'entries', entryDoc.id));
+  }
+  // Event
+  await deleteDoc(doc(db, SECTIONS_ROOT, sectionSlug, 'events', eventId));
+}
+
+// ── Section CRUD ─────────────────────────────────────────────────────
+
+export async function upsertSection(section: Section): Promise<void> {
+  await setDoc(doc(db, SECTIONS_ROOT, section.id), {
+    name: section.name,
+    url: section.url,
+    type: section.type,
+    eventCount: section.eventCount,
+    createdAt: section.createdAt || serverTimestamp(),
   }, { merge: true });
 }
 
-/**
- * Update an existing event (admin)
- */
-export async function updateEvent(eventId: string, updates: Partial<EventData>): Promise<void> {
-  const ref = doc(db, EVENTS_COLLECTION, eventId);
-  await updateDoc(ref, {
-    ...updates,
-    updatedAt: serverTimestamp(),
-  });
-}
-
-/**
- * Delete an event (admin)
- */
-export async function deleteEvent(eventId: string): Promise<void> {
-  await deleteDoc(doc(db, EVENTS_COLLECTION, eventId));
-}
-
-/**
- * Create or update a section (admin)
- */
-export async function saveSection(slug: string, sectionData: Partial<SectionData>): Promise<void> {
-  const ref = doc(db, SECTIONS_COLLECTION, slug);
-  await setDoc(ref, {
-    ...sectionData,
-    createdAt: serverTimestamp(),
-  }, { merge: true });
-}
-
-/**
- * Delete a section (admin) - cascading delete of events
- */
 export async function deleteSection(slug: string): Promise<void> {
-  // Delete all events in this section
   const events = await getEvents(slug);
-  for (const event of events) {
-    await deleteEvent(event.id);
-  }
-  // Delete the section document
-  await deleteDoc(doc(db, SECTIONS_COLLECTION, slug));
+  for (const e of events) await deleteEvent(e.id, slug);
+  await deleteDoc(doc(db, SECTIONS_ROOT, slug));
+}
+
+// ── Reading Progress ─────────────────────────────────────────────────
+
+/**
+ * Sub-collection structure:
+ *   sections_root/{sectionSlug}/events/{eventId}/users/{userId}.doc
+ *   field: readingProgress = { [comicId]: boolean }
+ *   field: updatedAt = serverTimestamp
+ */
+export async function getReadingProgress(eventId: string, sectionSlug: string, userId: string): Promise<Record<string, boolean>> {
+  const ref = doc(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'users', userId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return {};
+  return snap.data().readingProgress || {};
+}
+
+export async function saveReadingProgress(eventId: string, sectionSlug: string, userId: string, progress: Record<string, boolean>): Promise<void> {
+  const ref = doc(db, SECTIONS_ROOT, sectionSlug, 'events', eventId, 'users', userId);
+  await setDoc(ref, {
+    readingProgress: progress,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
 }

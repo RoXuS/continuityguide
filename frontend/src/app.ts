@@ -23,10 +23,14 @@ export class ContinuityApp extends LitElement {
   @state() isAdmin: boolean = false;
   @state() loading: boolean = true;
   @state() error: string = '';
+  @state() showLoginDialog: boolean = false;
+  @state() signInEmail: string = 'test@test.com';
+  @state() signInPassword: string = 'testpassword';
 
   override connectedCallback(): void {
     super.connectedCallback();
 
+    // Listen for auth changes
     onAuthChange((user) => {
       this.user = user;
       this.isAdmin = !!user;
@@ -35,7 +39,6 @@ export class ContinuityApp extends LitElement {
     // page.js routes
     page('/', () => {
       this.selectedEvent = null;
-      page.replaceState(null, '/');
       window.scrollTo({ top: 0 });
     });
 
@@ -101,17 +104,21 @@ export class ContinuityApp extends LitElement {
     this.error = '';
 
     try {
-      const [sections, events] = await Promise.all([
-        getSections(),
-        getEvents(),
-      ]);
+      const sections = await getSections();
 
       // Enforce preferred order: Pre-Modern → Modern → Age of Krakoa
       const order: Record<string, number> = { 'marvel-premodern': 0, 'marvel-modern': 1, 'ageofkrakoa': 2 };
       sections.sort((a, b) => (order[a.id] ?? 99) - (order[b.id] ?? 99));
 
       this.sections = sections;
-      this.events = events;
+
+      // Load events for each section
+      const allEvents: EventType[] = [];
+      for (const section of sections) {
+        const sectionEvents = await getEvents(section.id);
+        allEvents.push(...sectionEvents);
+      }
+      this.events = allEvents;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.error = `Failed to load data: ${message}`;
@@ -121,8 +128,17 @@ export class ContinuityApp extends LitElement {
   }
 
   private async _handleSignIn(): Promise<void> {
+    this.showLoginDialog = true;
+  }
+
+  private _closeLoginDialog(): void {
+    this.showLoginDialog = false;
+  }
+
+  private async _doSignInWithGoogle(): Promise<void> {
+    this.showLoginDialog = false;
     try {
-      await signInWithGoogle();
+      await signInWithGoogle(this.signInEmail, this.signInPassword);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.error = `Login failed: ${message}`;
@@ -166,6 +182,7 @@ export class ContinuityApp extends LitElement {
         ${this._renderHeader()}
         ${this.selectedEvent ? this._renderEventView() : this._renderHome()}
       </div>
+      ${this.showLoginDialog ? this._renderLoginDialog() : ''}
     `;
   }
 
@@ -183,11 +200,63 @@ export class ContinuityApp extends LitElement {
           <nav class="nav">
             ${this.isAdmin
               ? html`<button class="btn btn-secondary" @click=${this._handleSignOut}>Sign Out</button>`
-              : html`<button class="btn btn-primary" @click=${this._handleSignIn}>Sign In with Google</button>`
+              : html`<button class="btn btn-primary" @click=${this._handleSignIn}>Sign</button>`
             }
           </nav>
         </div>
       </header>
+    `;
+  }
+
+  private _renderLoginDialog() {
+    const isDev = import.meta.env.DEV;
+
+    return html`
+      <div class="dialog-overlay" @click=${this._closeLoginDialog}>
+        <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
+          <button class="dialog-close" @click=${this._closeLoginDialog}>&times;</button>
+          <h3 class="dialog-title">Sign In</h3>
+          ${isDev
+            ? html`
+                <p class="dialog-subtitle">Create a test user in the <a href="http://localhost:4001/auth" target="_blank" class="dialog-link">Firebase Emulator UI</a>, then sign in below.</p>
+                <form class="dialog-form" @submit=${(e: Event) => { e.preventDefault(); this._doSignInWithGoogle(); }}>
+                  <input
+                    class="dialog-input"
+                    type="email"
+                    placeholder="Email"
+                    .value=${this.signInEmail}
+                    @input=${(e: Event) => { this.signInEmail = (e.target as HTMLInputElement).value; }}
+                    required
+                  />
+                  <input
+                    class="dialog-input"
+                    type="password"
+                    placeholder="Password"
+                    .value=${this.signInPassword}
+                    @input=${(e: Event) => { this.signInPassword = (e.target as HTMLInputElement).value; }}
+                    required
+                  />
+                  <button type="submit" class="dialog-btn dialog-btn-submit">Sign In</button>
+                </form>
+              `
+            : html`
+                <p class="dialog-subtitle">Click Google to sign in</p>
+                <div class="dialog-buttons">
+                  <button class="dialog-btn dialog-btn-google" @click=${this._doSignInWithGoogle}>
+                    <svg class="google-icon" viewBox="0 0 48 48">
+                      <path fill="#EA4335" d="M24 9.4c2.3 0 4.6.2 6.7.8v3.5h-4.8c-1 2.8-3.2 5.1-5.9 6.6v3.8h7.5c4.4-4 6.9-9.9 6.9-15.6 0-.8 0-1.7-.1-2.5A9.4 9.4 0 0 0 24 9.4z"/>
+                      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.3h12.7c-.6 3-2.3 5.5-4.8 7.2l7.3 5.7c4.3-4 6.8-9.9 6.8-16.7z"/>
+                      <path fill="#FBBC05" d="M10.3 28.2c-1.2-2.3-1.9-4.9-1.9-7.7s.7-5.5 1.9-7.7l-7.3-5.7C.8 13.2 0 16.4 0 20.5s.8 7.3 2.9 9.9l7.3-5.7z"/>
+                      <path fill="#34A853" d="M24 46c3.2 0 6.2-.9 8.5-2.6l-7.3-5.7c-1.8.5-3.8.8-5.9.8-4.3 0-8-2.9-9.3-6.8l-7.3 5.7C4.5 42.2 13.6 46 24 46z"/>
+                      <path fill="none" d="M0 0h48v48H0z"/>
+                    </svg>
+                    Google
+                  </button>
+                </div>
+              `
+          }
+        </div>
+      </div>
     `;
   }
 
@@ -485,6 +554,155 @@ export class ContinuityApp extends LitElement {
 
     .btn-secondary:hover {
       background: #352245;
+    }
+
+    /* ── Login dialog ── */
+    .dialog-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      animation: fadeIn 0.15s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .dialog {
+      background: #1c1c1c;
+      border: 1px solid #352245;
+      border-radius: 12px;
+      padding: 32px;
+      max-width: 360px;
+      width: 90%;
+      position: relative;
+      animation: slideUp 0.2s ease;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .dialog-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: transparent;
+      border: none;
+      color: #9988aa;
+      font-size: 24px;
+      cursor: pointer;
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      transition: all 0.15s;
+    }
+
+    .dialog-close:hover {
+      background: #352245;
+      color: #ffffff;
+    }
+
+    .dialog-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 4px;
+    }
+
+    .dialog-subtitle {
+      font-size: 13px;
+      color: #9988aa;
+      margin: 0 0 24px;
+      line-height: 1.5;
+    }
+
+    .dialog-link {
+      color: #f09467;
+      text-decoration: underline;
+    }
+
+    .dialog-link:hover {
+      color: #f1914d;
+    }
+
+    .dialog-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dialog-input {
+      background: #352245;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 14px;
+      color: #ffffff;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .dialog-input:focus {
+      border-color: #f09467;
+    }
+
+    .dialog-input::placeholder {
+      color: #665577;
+    }
+
+    .dialog-btn-submit {
+      background: #f09467;
+      color: #352245;
+      border: none;
+    }
+
+    .dialog-btn-submit:hover {
+      background: #f1914d;
+    }
+
+    .dialog-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dialog-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      border: 1px solid #352245;
+    }
+
+    .dialog-btn-google {
+      background: #ffffff;
+      color: #1c1c1c;
+      border: none;
+    }
+
+    .dialog-btn-google:hover {
+      background: #f0f0f0;
+    }
+
+    .google-icon {
+      width: 20px;
+      height: 20px;
     }
   `;
 }
