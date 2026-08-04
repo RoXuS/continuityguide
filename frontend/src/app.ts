@@ -251,8 +251,9 @@ export class ContinuityApp extends LitElement {
           .selectedEventId=${this.selectedEvent?.id ?? null}
           .selectedSection=${this.selectedEvent?.section ?? null}
           @event-select=${(e: CustomEvent<EventType>) => this._handleEventSelect(e.detail)}
-          @section-select=${() => {
-            this.sidebarOpen = false;
+          @section-select=${(e: CustomEvent<{id: string}>) => {
+            this.selectedSection = e.detail.id;
+            this.sidebarOpen = true;
           }}
         ></continuity-sidebar>
       </div>

@@ -11,13 +11,19 @@ export class ContinuitySidebar extends LitElement {
   @state() events: EventType[] = [];
   @state() selectedEventId: string | null = null;
   @state() selectedSection: string | null = null;
-  @state() isAdmin: boolean = false;
+  @state() expandedSections: string[] = [];
 
   override connectedCallback(): void {
     super.connectedCallback();
   }
 
   private _handleSectionClick(section: Section): void {
+    const idx = this.expandedSections.indexOf(section.id);
+    if (idx >= 0) {
+      this.expandedSections = this.expandedSections.filter((_, i) => i !== idx);
+    } else {
+      this.expandedSections = [...this.expandedSections, section.id];
+    }
     this.dispatchEvent(new CustomEvent('section-select', {
       detail: {id: section.id},
       bubbles: true,
@@ -52,19 +58,19 @@ export class ContinuitySidebar extends LitElement {
 
         ${this.sections.map(section => {
           const sectionEvents = sectionMap.get(section.id) || [];
-          const isActive = this.selectedSection === section.id;
+          const isExpanded = this.expandedSections.includes(section.id);
 
           return html`
             <div class="section">
               <div
-                class="section-header ${classMap({active: isActive})}"
+                class="section-header ${classMap({active: isExpanded || this.selectedSection === section.id})}"
                 @click=${() => this._handleSectionClick(section)}
               >
                 <span class="section-name">${section.name}</span>
                 <span class="event-count">${sectionEvents.length}</span>
               </div>
 
-              ${isActive ? html`
+              ${isExpanded ? html`
                 <div class="events-list">
                   ${sectionEvents.map(event => {
                     const isSelected = this.selectedEventId === event.id;
