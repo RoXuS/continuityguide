@@ -270,6 +270,8 @@ export class ContinuityEventView extends LitElement {
     :host {
       display: block;
       max-width: 900px;
+      width: 100%;
+      box-sizing: border-box;
       margin: 0 auto;
       padding: 24px;
     }
@@ -463,6 +465,9 @@ export class ContinuityEventView extends LitElement {
     .comic-title {
       color: #ffffff;
       transition: opacity 0.15s;
+      max-width: 100%;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .comic-title.read {
@@ -476,6 +481,9 @@ export class ContinuityEventView extends LitElement {
       text-decoration: none;
       cursor: pointer;
       transition: opacity 0.15s;
+      max-width: 100%;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .comic-link.read {

@@ -478,6 +478,8 @@ export class ContinuityApp extends LitElement {
     :host {
       display: block;
       height: 100%;
+      width: 100%;
+      box-sizing: border-box;
     }
 
     .app {
@@ -515,6 +517,7 @@ export class ContinuityApp extends LitElement {
     }
 
     .app-content {
+      box-sizing: border-box;
       min-height: 0;
       max-width: 1200px;
       margin: 0 auto;

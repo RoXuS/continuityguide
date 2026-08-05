@@ -95,6 +95,8 @@ export class ContinuitySidebar extends LitElement {
   static override styles = css`
     :host {
       display: block;
+      width: 100%;
+      box-sizing: border-box;
     }
 
     .sidebar {
