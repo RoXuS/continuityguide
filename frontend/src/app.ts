@@ -185,12 +185,15 @@ export class ContinuityApp extends LitElement {
 
     try {
       await signIn(this.signInEmail, this.signInPassword);
+      // Sign-in succeeded — close the dialog
+      this.showLoginDialog = false;
+      this.signingIn = false;
+      this.authError = '';
     } catch (err) {
       const { message } = err instanceof Error
         ? { message: err.message }
         : { message: String(err) };
       this.authError = message;
-    } finally {
       this.signingIn = false;
     }
   }
@@ -333,12 +336,11 @@ export class ContinuityApp extends LitElement {
                   <button class="dialog-btn dialog-btn-google" @click=${this._doSignInWithGoogle} ?disabled=${this.signingIn}>
                     ${this.signingIn
                       ? html`<span class="dialog-spinner"></span> Signing in…`
-                      : html`<svg class="google-icon" viewBox="0 0 48 48">
-                          <path fill="#EA4335" d="M24 9.4c2.3 0 4.6.2 6.7.8v3.5h-4.8c-1 2.8-3.2 5.1-5.9 6.6v3.8h7.5c4.4-4 6.9-9.9 6.9-15.6 0-.8 0-1.7-.1-2.5A9.4 9.4 0 0 0 24 9.4z"/>
+                      : html`<svg class="google-icon" viewBox="0 0 48 48" role="img" aria-label="Google">
                           <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.3h12.7c-.6 3-2.3 5.5-4.8 7.2l7.3 5.7c4.3-4 6.8-9.9 6.8-16.7z"/>
-                          <path fill="#FBBC05" d="M10.3 28.2c-1.2-2.3-1.9-4.9-1.9-7.7s.7-5.5 1.9-7.7l-7.3-5.7C.8 13.2 0 16.4 0 20.5s.8 7.3 2.9 9.9l7.3-5.7z"/>
                           <path fill="#34A853" d="M24 46c3.2 0 6.2-.9 8.5-2.6l-7.3-5.7c-1.8.5-3.8.8-5.9.8-4.3 0-8-2.9-9.3-6.8l-7.3 5.7C4.5 42.2 13.6 46 24 46z"/>
-                          <path fill="none" d="M0 0h48v48H0z"/>
+                          <path fill="#FBBC05" d="M10.3 28.2c-1.2-2.3-1.9-4.9-1.9-7.7s.7-5.5 1.9-7.7l-7.3-5.7C.8 13.2 0 16.4 0 20.5s.8 7.3 2.9 9.9l7.3-5.7z"/>
+                          <path fill="#EA4335" d="M24 9.4c2.3 0 4.6.2 6.7.8v3.5h-4.8c-1 2.8-3.2 5.1-5.9 6.6v3.8h7.5c4.4-4 6.9-9.9 6.9-15.6 0-.8 0-1.7-.1-2.5A9.4 9.4 0 0 0 24 9.4z"/>
                         </svg>
                         Google`
                     }
