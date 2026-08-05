@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node index.js",
     "import": "cd importer && node index.js",
+    "import:prod": "./import-prod.sh",
     "emulator:start": "firebase emulators:start --project continuity-guide",
     "emulator:import": "cd importer && FIRESTORE_EMULATOR_HOST=localhost:8080 node index.js",
     "dev": "cd frontend && npm run dev"

@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "continuity-guide"
+    "default": "continuityguide-d2741",
+    "dev": "continuityguide-d2741"
   }
 }

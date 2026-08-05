@@ -55,6 +55,7 @@ export class ContinuityApp extends LitElement {
   @state() sections: Section[] = [];
   @state() events: EventType[] = [];
   @state() selectedEvent: EventType | null = null;
+  @state() selectedSection: string | null = null;
   @state() user: User | null = null;
   @state() isAdmin: boolean = false;
   @state() loading: boolean = true;

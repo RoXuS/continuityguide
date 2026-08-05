@@ -9,7 +9,11 @@ frontend/dist/
 # Environment files
 frontend/.env.local
 frontend/.env.dev
+frontend/.env.production
 importer/emulator-key.pem
+importer/serviceAccountKey.json
+serviceAccountKey.json
+*.serviceAccountKey.json
 
 # Firebase
 firebase-debug.log
